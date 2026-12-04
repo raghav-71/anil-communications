@@ -30,3 +30,10 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+
+# backups and IDE
+backups/
+*.tmp
+.vscode/
+supabase/.temp/
+src/lib/database/backups/

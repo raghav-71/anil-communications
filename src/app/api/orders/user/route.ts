@@ -1,28 +1,44 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/database/store";
+import { createServerSupabase, getServiceSupabase } from "@/lib/supabase/server";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
-    const { searchParams } = new URL(req.url);
-    const phone = searchParams.get("phone");
-    const email = searchParams.get("email");
+    const serverClient = createServerSupabase();
+    const {
+      data: { user },
+      error: authErr,
+    } = await serverClient.auth.getUser();
 
-    const allOrders = db.getOrders();
-
-    if (!phone && !email) {
-      // Return top recent customer orders
-      return NextResponse.json({ success: true, orders: allOrders.slice(0, 10) });
+    if (authErr || !user) {
+      return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }
 
-    const filtered = allOrders.filter(
-      (o) =>
-        (phone && o.customerPhone.includes(phone.replace(/\D/g, ""))) ||
-        (email && o.customerEmail.toLowerCase() === email.toLowerCase())
-    );
+    const { searchParams } = new URL(req.url);
+    const bookingId = searchParams.get("id") || searchParams.get("orderNumber");
 
-    return NextResponse.json({ success: true, orders: filtered.length > 0 ? filtered : allOrders.slice(0, 5) });
+    const supabase = getServiceSupabase();
+    let query = supabase
+      .from("orders")
+      .select("*, items:order_items(*)")
+      .eq("user_id", user.id);
+
+    if (bookingId) {
+      query = query.or(`id.eq.${bookingId},order_number.eq.${bookingId}`);
+    }
+
+    const { data, error } = await query.order("created_at", { ascending: false });
+
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    return NextResponse.json(
+      { success: true, bookings: data || [] },
+      { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+    );
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Failed to fetch orders" }, { status: 500 });
+    return NextResponse.json({ error: err?.message || "Failed to fetch bookings" }, { status: 500 });
   }
 }
-

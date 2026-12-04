@@ -1,4 +1,5 @@
-export type UserRole = "super_admin" | "manager" | "cashier" | "customer";
+export type UserRole = "owner" | "customer";
+export type LegacyUserRole = UserRole | "super_admin" | "manager" | "cashier";
 
 export interface Profile {
   id: string;
@@ -35,6 +36,8 @@ export interface ProductVariant {
   productId: string;
   sku: string;
   barcode: string;
+  title?: string;
+  status?: string;
   color?: string;
   colorCode?: string;
   ram?: string;
@@ -68,7 +71,16 @@ export interface Product {
   rating: number;
   reviewCount: number;
   variants: ProductVariant[];
+  totalStock?: number;
+  modelNumber?: string;
+  promotionalPrice?: number;
+  highlights?: string[];
+  specifications?: Record<string, string>;
+  returnPolicy?: string;
+  seoTitle?: string;
+  seoDescription?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface Customer {
@@ -133,7 +145,7 @@ export interface InventoryMovement {
   variantId: string;
   productName: string;
   variantTitle: string;
-  movementType: "pos_sale" | "online_order" | "purchase_inward" | "adjustment_add" | "adjustment_reduce" | "damage" | "return_restock";
+  movementType: "online_sale" | "online_order" | "purchase_inward" | "adjustment_add" | "adjustment_reduce" | "damage" | "return_restock";
   quantityChange: number;
   previousQuantity: number;
   newQuantity: number;
@@ -170,6 +182,7 @@ export interface OrderItem {
   taxRate: number;
   taxAmount: number;
   totalPrice: number;
+  sku?: string;
   image?: string;
 }
 
@@ -184,18 +197,78 @@ export type OrderStatus =
   | "cancelled"
   | "returned";
 
+export type BookingStatus =
+  | "Pending Payment"
+  | "Reserved"
+  | "Awaiting Store Collection"
+  | "Collected"
+  | "Cancellation Requested"
+  | "Cancelled"
+  | "Refund Pending"
+  | "Refunded"
+  | "Expired";
+
+export type PaymentState =
+  | "Unpaid"
+  | "Partially Paid"
+  | "Fully Paid"
+  | "Refund Pending"
+  | "Refunded"
+  | "Payment Failed";
+
+export type PaymentOption = "advance_10" | "full_100" | "legacy";
+
+export interface BookingPaymentRecord {
+  id: string;
+  orderId: string;
+  userId?: string;
+  paymentStage: "online_advance_10" | "online_full_100" | "store_balance";
+  gateway: "razorpay" | "in_store";
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
+  amount: number;
+  currency: string;
+  status: "created" | "verified" | "captured" | "failed" | "refunded";
+  inStoreMethod?: string;
+  collectedBy?: string;
+  createdAt: string;
+}
+
 export interface Order {
   id: string;
   orderNumber: string;
+  userId?: string;
   customerName: string;
   customerPhone: string;
   customerEmail: string;
-  shippingAddress: {
-    street: string;
-    city: string;
-    state: string;
-    pincode: string;
+  shippingAddress?: {
+    street?: string;
+    city?: string;
+    state?: string;
+    pincode?: string;
     landmark?: string;
+  } | null;
+  fulfillmentType?: "delivery" | "pickup";
+  bookingType?: "store_collection" | "legacy_order";
+  paymentOption?: PaymentOption;
+  bookingStatus?: BookingStatus;
+  paymentState?: PaymentState;
+  amountPaid?: number;
+  balanceDue?: number;
+  reservedAt?: string | null;
+  reservationExpiresAt?: string | null;
+  collectedAt?: string | null;
+  collectedBy?: string | null;
+  collectionPaymentMethod?: string | null;
+  collectionNotes?: string | null;
+  razorpayOrderId?: string | null;
+  razorpayPaymentId?: string | null;
+  bookingQrToken?: string | null;
+  pickupDetails?: {
+    storeName: string;
+    storeAddress: string;
+    storePhone: string;
+    estimatedReady: string;
   };
   items: OrderItem[];
   subtotal: number;
@@ -204,19 +277,13 @@ export interface Order {
   taxAmount: number;
   grandTotal: number;
   paymentMethod: "razorpay" | "cod";
-  paymentStatus: "pending" | "paid" | "failed" | "refunded";
+  paymentStatus: "pending" | "partially_paid" | "paid" | "failed" | "refunded";
   status: OrderStatus;
   trackingNumber?: string;
   notes?: string;
+  idempotencyKey?: string;
   createdAt: string;
   updatedAt: string;
-}
-
-export interface POSCartItem {
-  variant: ProductVariant;
-  product: Product;
-  quantity: number;
-  customDiscountPercent: number; // Item-level discount
 }
 
 export interface InvoiceItemBreakdown {
@@ -244,9 +311,8 @@ export interface Invoice {
   customerPhone: string;
   customerGstin?: string;
   customerAddress?: string;
-  source: "pos" | "online";
+  source: "online";
   orderId?: string;
-  posTransactionId?: string;
   items: InvoiceItemBreakdown[];
   subtotal: number;
   discountAmount: number;
@@ -254,10 +320,10 @@ export interface Invoice {
   sgstAmount: number;
   igstAmount: number;
   grandTotal: number;
-  paymentMethod: "cash" | "upi" | "card" | "split";
+  paymentMethod: "cash" | "upi" | "card" | "split" | "razorpay" | "cod";
   amountReceived: number;
   changeReturned: number;
-  cashierName: string;
+  cashierName?: string;
   createdAt: string;
 }
 
@@ -273,11 +339,15 @@ export interface ShopSettings {
   gstin: string;
   invoicePrefix: string;
   nextInvoiceSequence: number;
-  thermalPrinterType: "80mm" | "58mm";
+  thermalPrinterType?: "80mm" | "58mm";
   footerTerms: string;
   codEnabled: boolean;
   freeShippingThreshold: number;
   standardShippingFee: number;
+  ownerNotificationEmail?: string;
+  ownerWhatsAppNumber?: string;
+  whatsappOrderAlertsEnabled?: boolean;
+  emailOrderAlertsEnabled?: boolean;
 }
 
 export interface Review {
