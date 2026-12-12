@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/database/store";
+import { getServiceSupabase } from "@/lib/supabase/server";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
@@ -8,58 +10,52 @@ export async function GET(req: NextRequest) {
 
     if (!query) {
       return NextResponse.json({
-        popular: ["iPhone 16 Pro", "Galaxy S24 Ultra", "OnePlus 12", "GaN Charger", "AirPods Pro", "Nothing Phone"],
+        success: true,
+        popular: ["Moto G37 Power", "Redmi A7 Pro", "boAt Airdopes", "Lava A3", "OPPO A6"],
         products: [],
         categories: [],
         brands: [],
       });
     }
 
-    const allProducts = db.getProducts();
-    const allCategories = db.getCategories();
-    const allBrands = db.getBrands();
+    const supabase = getServiceSupabase();
+    const { data, error } = await supabase
+      .from("products")
+      .select(
+        "id, title, slug, brand_name, category_name, base_price, mrp, images, rating, variants:product_variants(stock_quantity, sku, barcode)"
+      )
+      .eq("is_active", true)
+      .or(`title.ilike.%${query}%,brand_name.ilike.%${query}%,category_name.ilike.%${query}%`)
+      .limit(8);
 
-    // 1. Matching categories
-    const matchingCategories = allCategories
-      .filter((c) => c.name.toLowerCase().includes(query) || c.slug.toLowerCase().includes(query))
-      .slice(0, 3);
+    if (error) {
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
 
-    // 2. Matching brands
-    const matchingBrands = allBrands
-      .filter((b) => b.name.toLowerCase().includes(query) || b.slug.toLowerCase().includes(query))
-      .slice(0, 3);
-
-    // 3. Typo-tolerant substring / token search
-    const tokens = query.split(/\s+/).filter(Boolean);
-    const matchingProducts = allProducts
-      .filter((p) => {
-        const text = `${p.title} ${p.brandName} ${p.categoryName} ${p.shortDescription} ${p.variants.map((v) => `${v.sku} ${v.barcode} ${v.color || ""} ${v.storage || ""}`).join(" ")}`.toLowerCase();
-        return tokens.every((tok) => text.includes(tok));
-      })
-      .map((p) => ({
-        id: p.id,
-        title: p.title,
-        slug: p.slug,
-        brand: p.brandName,
-        category: p.categoryName,
-        price: p.basePrice,
-        mrp: p.mrp,
-        image: p.images[0],
-        rating: p.rating,
-        stockAvailable: p.variants.reduce((acc, v) => acc + v.stockQuantity, 0),
-      }))
-      .slice(0, 8);
+    const products = (data || []).map((p: any) => ({
+      id: p.id,
+      title: p.title,
+      slug: p.slug,
+      brand: p.brand_name,
+      category: p.category_name,
+      price: Number(p.base_price) || 0,
+      mrp: Number(p.mrp) || 0,
+      image: p.images?.[0] || "/images/products/fallback-product.svg",
+      rating: Number(p.rating) || 4.8,
+      stockAvailable: (p.variants || []).reduce(
+        (sum: number, v: any) => sum + (Number(v.stock_quantity) || 0),
+        0
+      ),
+    }));
 
     return NextResponse.json({
       success: true,
       query,
-      products: matchingProducts,
-      categories: matchingCategories,
-      brands: matchingBrands,
-      popular: ["iPhone 16 Pro", "Galaxy S24 Ultra", "OnePlus 12", "GaN Charger", "AirPods Pro"],
+      products,
+      categories: [],
+      brands: [],
     });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || "Search failed" }, { status: 500 });
   }
 }
-

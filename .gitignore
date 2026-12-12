@@ -8,6 +8,8 @@
 
 # next.js
 /.next/
+/.open-next/
+/.wrangler/
 /out/
 
 # production
@@ -25,8 +27,16 @@ yarn-error.log*
 # local env files
 .env*.local
 .env
+.dev.vars
 
 # typescript
 *.tsbuildinfo
 next-env.d.ts
 
+
+# backups and IDE
+backups/
+*.tmp
+.vscode/
+supabase/.temp/
+src/lib/database/backups/
